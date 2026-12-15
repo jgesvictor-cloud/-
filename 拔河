@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>單鍵連打大招對決</title>
+<style>
+  body {
+    margin: 0;
+    background-color: #111;
+    color: white;
+    font-family: sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    user-select: none;
+  }
+  /* 遊戲主畫面與背景設定 */
+  #game-screen {
+    position: relative;
+    width: 800px;
+    height: 450px;
+    margin-top: 20px;
+    border: 4px solid #fff;
+    overflow: hidden;
+    /* 這裡讀取你的背景圖片 bg.png，若無圖片則顯示漸層背景 */
+    background: linear-gradient(to bottom, #2c3e50, #bdc3c7);
+    background-image: url('bg.png');
+    background-size: cover;
+    background-position: center;
+  }
+  /* 頂部拔河血條 */
+  #bar-container {
+    position: absolute;
+    top: 20px;
+    left: 50px;
+    width: 700px;
+    height: 30px;
+    background-color: #e74c3c; /* 敵方紅色 */
+    border: 3px solid #fff;
+    border-radius: 15px;
+    overflow: hidden;
+  }
+  #player-bar {
+    width: 50%; /* 初始各佔一半 */
+    height: 100%;
+    background-color: #3498db; /* 我方藍色 */
+    transition: width 0.05s;
+  }
+  /* 角色圖片設定 */
+  .character {
+    position: absolute;
+    bottom: 40px;
+    width: 150px;
+    height: 150px;
+    object-fit: contain;
+    transition: transform 0.05s;
+  }
+  #player {
+    left: 180px;
+    background-color: rgba(52, 152, 219, 0.5); /* 沒放圖片時的藍色方塊 */
+  }
+  #enemy {
+    right: 180px;
+    background-color: rgba(231, 76, 60, 0.5); /* 沒放圖片時的紅色方塊 */
+  }
+  /* 20連擊大招提示與特效 */
+  #combo-text {
+    position: absolute;
+    top: 70px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 28px;
+    font-weight: bold;
+    text-shadow: 2px 2px 4px #000;
+  }
+  #ult-flash {
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 0, 0.6);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    font-size: 60px;
+    font-weight: bold;
+    color: #ff0000;
+    text-shadow: 3px 3px 0 #fff;
+  }
+  /* 升級商店區塊 */
+  #shop {
+    margin-top: 15px;
+    display: flex;
+    gap: 15px;
+  }
+  button {
+    padding: 10px 20px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    border-radius: 8px;
+    border: none;
+    background-color: #f1c40f;
+  }
+  button:disabled { background-color: #555; cursor: not-allowed; }
+</style>
+</head>
+<body>
+
+  <h2>狂按【空白鍵】打架！滿 20 下自動放絕招</h2>
+  <div>關卡: <span id="stage">1</span> | 金幣: <span id="gold">0</span></div>
+
+  <div id="game-screen">
+    <div id="bar-container"><div id="player-bar"></div></div>
+    <div id="combo-text">連擊蓄力: 0 / 20</div>
+    
+    <!-- 角色圖片區 -->
+    <img id="player" class="character" src="player_idle.png" alt="主角">
+    <img id="enemy" class="character" src="enemy.png" alt="敵人">
+    
+    <div id="ult-flash">必殺大招！！</div>
+  </div>
+
+  <!-- 升級按鈕區 -->
+  <div id="shop">
+    <button id="btn-atk" onclick="upgradeAtk()">升級攻擊力 (+1) - 花費 10 金幣</button>
+    <button id="btn-ult" onclick="upgradeUlt()">升級大招威力 (+5) - 花費 15 金幣</button>
+  </div>
+
+<script>
+  // 遊戲核心數值
+  let power = 50;          // 拔河進度 (0~100)
+  let combo = 0;           // 目前連擊數
+  let maxCombo = 20;       // 大招需求次數
+  let atkPower = 2;        // 每次按鍵推力
+  let ultPower = 18;       // 大招推力
+  let gold = 0;            // 玩家金幣
+  let stage = 1;           // 目前關卡
+  let enemySpeed = 1.2;    // 敵人每秒推力
+  let isKeyDown = false;   // 防止按住不放作弊
+
+  const playerBar = document.getElementById('player-bar');
+  const comboText = document.getElementById('combo-text');
+  const playerImg = document.getElementById('player');
+  const ultFlash = document.getElementById('ult-flash');
+
+  // 偵測按下空白鍵
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && !isKeyDown) {
+      isKeyDown = true;
+      playerAttack();
+    }
+  });
+
+  // 偵測放開空白鍵
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') {
+      isKeyDown = false;
+      playerImg.src = 'player_idle.png'; // 恢復待機圖
+      playerImg.style.transform = 'translateX(0)';
+    }
+  });
+
+  function playerAttack() {
+    combo++;
+    playerImg.src = 'player_atk.png'; // 切換攻擊圖
+    playerImg.style.transform = 'translateX(30px) scale(1.1)'; // 往前衝刺感
+
+    // 判斷是否滿 20 下觸發大招
+    if (combo >= maxCombo) {
+      power += ultPower;
+      combo = 0;
+      triggerUltEffect();
+    } else {
+      power += atkPower;
+    }
+    updateUI();
+  }
+
+  // 大招閃光與震動特效
+  function triggerUltEffect() {
+    ultFlash.style.display = 'flex';
+    document.getElementById('game-screen').style.transform = 'translateY(8px)';
+    setTimeout(() => {
+      ultFlash.style.display = 'none';
+      document.getElementById('game-screen').style.transform = 'translateY(0)';
+    }, 250);
+  }
+
+  // 敵人持續反擊計時器
+  setInterval(() => {
+    power -= (enemySpeed * 0.1);
+    updateUI();
+  }, 100);
+
+  // 更新畫面與勝負判定
+  function updateUI() {
+    if (power >= 100) {
+      // 玩家獲勝
+      gold += stage * 10;
+      stage++;
+      enemySpeed += 0.6; // 下一關敵人變強
+      power = 50;
+      combo = 0;
+      alert(`勝利！進入第 ${stage} 關，獲得金幣！`);
+    } else if (power <= 0) {
+      // 玩家戰敗重置
+      power = 50;
+      combo = 0;
+      alert('被推倒了！重新挑戰本關');
+    }
+
+    playerBar.style.width = power + '%';
+    comboText.innerText = `連擊蓄力: ${combo} / ${maxCombo}`;
+    document.getElementById('gold').innerText = gold;
+    document.getElementById('stage').innerText = stage;
+    
+    document.getElementById('btn-atk').disabled = gold < 10;
+    document.getElementById('btn-ult').disabled = gold < 15;
+  }
+
+  // 升級系統功能
+  function upgradeAtk() {
+    if (gold >= 10) {
+      gold -= 10;
+      atkPower += 1;
+      updateUI();
+    }
+  }
+  function upgradeUlt() {
+    if (gold >= 15) {
+      gold -= 15;
+      ultPower += 5;
+      updateUI();
+    }
+  }
+</script>
+</body>
+</html>
